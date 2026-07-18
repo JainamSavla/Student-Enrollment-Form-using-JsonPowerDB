@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Student Enrollment Form</title>
+<style>
+  body {
+    font-family: Arial, Helvetica, sans-serif;
+    background-color: #f2f2f2;
+    margin: 0;
+    padding: 30px;
+  }
+
+  h2 {
+    text-align: center;
+    color: #333333;
+  }
+
+  #formBox {
+    max-width: 420px;
+    margin: 0 auto;
+    background-color: #ffffff;
+    padding: 20px 25px;
+    border: 1px solid #cccccc;
+  }
+
+  label {
+    display: block;
+    margin-top: 12px;
+    font-size: 14px;
+    color: #333333;
+  }
+
+  input[type="text"], input[type="date"] {
+    width: 100%;
+    padding: 6px;
+    margin-top: 4px;
+    box-sizing: border-box;
+    border: 1px solid #999999;
+    font-size: 14px;
+  }
+
+  input:disabled {
+    background-color: #e9e9e9;
+  }
+
+  #btnRow {
+    margin-top: 20px;
+    text-align: center;
+  }
+
+  button {
+    padding: 7px 18px;
+    margin: 0 5px;
+    font-size: 14px;
+    cursor: pointer;
+  }
+
+  button:disabled {
+    cursor: not-allowed;
+    opacity: 0.6;
+  }
+
+  #statusMsg {
+    margin-top: 12px;
+    font-size: 13px;
+    text-align: center;
+    min-height: 16px;
+  }
+</style>
+</head>
+<body>
+
+<h2>Student Enrollment Form</h2>
+
+<div id="formBox">
+
+  <label for="rollNo">Roll No</label>
+  <input type="text" id="rollNo">
+
+  <label for="fullName">Full Name</label>
+  <input type="text" id="fullName" disabled>
+
+  <label for="className">Class</label>
+  <input type="text" id="className" disabled>
+
+  <label for="birthDate">Birth Date</label>
+  <input type="date" id="birthDate" disabled>
+
+  <label for="address">Address</label>
+  <input type="text" id="address" disabled>
+
+  <label for="enrollmentDate">Enrollment Date</label>
+  <input type="date" id="enrollmentDate" disabled>
+
+  <div id="btnRow">
+    <button id="saveBtn" disabled>Save</button>
+    <button id="updateBtn" disabled>Update</button>
+    <button id="resetBtn" disabled>Reset</button>
+  </div>
+
+  <div id="statusMsg"></div>
+
+</div>
+
+<script>
+
+// ----- JsonPowerDB connection settings -----
+var TOKEN = "90935043|-31949247054329141|90903880";
+var BASE_URL = "http://api.login2explore.com:5577";
+var DB_NAME = "SCHOOL-DB";
+var REL_NAME = "STUDENT-TABLE";
+
+// keeps the record number of the row we are currently editing (used for UPDATE)
+var currentRecNo = null;
+
+var rollNoField = document.getElementById("rollNo");
+var fullNameField = document.getElementById("fullName");
+var classField = document.getElementById("className");
+var birthDateField = document.getElementById("birthDate");
+var addressField = document.getElementById("address");
+var enrollmentDateField = document.getElementById("enrollmentDate");
+
+var saveBtn = document.getElementById("saveBtn");
+var updateBtn = document.getElementById("updateBtn");
+var resetBtn = document.getElementById("resetBtn");
+var statusMsg = document.getElementById("statusMsg");
+
+var otherFields = [fullNameField, classField, birthDateField, addressField, enrollmentDateField];
+
+function showStatus(text, isError) {
+  statusMsg.textContent = text;
+  statusMsg.style.color = isError ? "#b00000" : "#006400";
+}
+
+// Step 2 state - blank form, only roll no active
+function resetForm() {
+  rollNoField.value = "";
+  otherFields.forEach(function (f) { f.value = ""; f.disabled = true; });
+
+  rollNoField.disabled = false;
+  saveBtn.disabled = true;
+  updateBtn.disabled = true;
+  resetBtn.disabled = true;
+
+  currentRecNo = null;
+  statusMsg.textContent = "";
+  rollNoField.focus();
+}
+
+// generic call to the JsonPowerDB REST API
+function callJPDB(endpoint, body) {
+  return fetch(BASE_URL + endpoint, {
+    method: "POST",
+    body: JSON.stringify(body)
+  }).then(function (res) {
+    return res.json();
+  });
+}
+
+// runs when the user leaves the Roll No field
+function checkRollNo() {
+  var rollNo = rollNoField.value.trim();
+
+  if (rollNo === "") {
+    return;
+  }
+
+  var reqBody = {
+    token: TOKEN,
+    cmd: "GET_BY_KEY",
+    dbName: DB_NAME,
+    rel: REL_NAME,
+    jsonStr: { "Roll-No": rollNo }
+  };
+
+  callJPDB("/api/irl", reqBody).then(function (result) {
+
+    var found = false;
+    var record = null;
+    var recNo = null;
+
+    // JPDB can send the record back in a couple of shapes depending on
+    // the instance/version, so we check for the common ones
+    if (result && result.status === 200 && result.data) {
+      var data = result.data;
+
+      if (typeof data === "string") {
+        try { data = JSON.parse(data); } catch (e) { data = null; }
+      }
+
+      if (data && data.record) {
+        found = true;
+        record = data.record;
+        recNo = data.rec_no;
+      } else if (data && data["Roll-No"]) {
+        found = true;
+        record = data;
+      }
+    }
+
+    if (found) {
+      // existing record - show data, allow update only
+      fullNameField.value = record["Full-Name"] || "";
+      classField.value = record["Class"] || "";
+      birthDateField.value = record["Birth-Date"] || "";
+      addressField.value = record["Address"] || "";
+      enrollmentDateField.value = record["Enrollment-Date"] || "";
+
+      currentRecNo = recNo;
+
+      rollNoField.disabled = true;
+      otherFields.forEach(function (f) { f.disabled = false; });
+
+      saveBtn.disabled = true;
+      updateBtn.disabled = false;
+      resetBtn.disabled = false;
+
+      showStatus("Record found - you can update it now.", false);
+      fullNameField.focus();
+
+    } else {
+      // new record - allow save
+      otherFields.forEach(function (f) { f.disabled = false; });
+
+      saveBtn.disabled = false;
+      updateBtn.disabled = true;
+      resetBtn.disabled = false;
+
+      showStatus("New roll number - fill in the details and Save.", false);
+      fullNameField.focus();
+    }
+
+  }).catch(function (err) {
+    showStatus("Could not reach the database. Check your connection.", true);
+    console.error(err);
+  });
+}
+
+function fieldsAreValid() {
+  var allFields = [rollNoField].concat(otherFields);
+  for (var i = 0; i < allFields.length; i++) {
+    if (allFields[i].value.trim() === "") {
+      return false;
+    }
+  }
+  return true;
+}
+
+function getFormDataObject() {
+  return {
+    "Roll-No": rollNoField.value.trim(),
+    "Full-Name": fullNameField.value.trim(),
+    "Class": classField.value.trim(),
+    "Birth-Date": birthDateField.value,
+    "Address": addressField.value.trim(),
+    "Enrollment-Date": enrollmentDateField.value
+  };
+}
+
+function saveRecord() {
+  if (!fieldsAreValid()) {
+    showStatus("Please fill in all the fields before saving.", true);
+    return;
+  }
+
+  var reqBody = {
+    token: TOKEN,
+    cmd: "PUT",
+    dbName: DB_NAME,
+    rel: REL_NAME,
+    jsonStr: getFormDataObject()
+  };
+
+  callJPDB("/api/iml", reqBody).then(function (result) {
+    if (result && result.status === 200) {
+      showStatus("Saved successfully.", false);
+      resetForm();
+    } else {
+      showStatus((result && result.message) || "Save failed.", true);
+    }
+  }).catch(function (err) {
+    showStatus("Could not reach the database. Check your connection.", true);
+    console.error(err);
+  });
+}
+
+function updateRecord() {
+  if (!fieldsAreValid()) {
+    showStatus("Please fill in all the fields before updating.", true);
+    return;
+  }
+
+  if (currentRecNo === null) {
+    showStatus("Record number missing, please re-enter the roll number.", true);
+    return;
+  }
+
+  var updatedFields = getFormDataObject();
+  delete updatedFields["Roll-No"]; // primary key stays as it is
+
+  var jsonStr = {};
+  jsonStr[currentRecNo] = updatedFields;
+
+  var reqBody = {
+    token: TOKEN,
+    cmd: "UPDATE",
+    dbName: DB_NAME,
+    rel: REL_NAME,
+    jsonStr: jsonStr
+  };
+
+  callJPDB("/api/iml", reqBody).then(function (result) {
+    if (result && result.status === 200) {
+      showStatus("Updated successfully.", false);
+      resetForm();
+    } else {
+      showStatus((result && result.message) || "Update failed.", true);
+    }
+  }).catch(function (err) {
+    showStatus("Could not reach the database. Check your connection.", true);
+    console.error(err);
+  });
+}
+
+rollNoField.addEventListener("blur", checkRollNo);
+rollNoField.addEventListener("keydown", function (e) {
+  if (e.key === "Enter") {
+    e.preventDefault();
+    checkRollNo();
+  }
+});
+
+saveBtn.addEventListener("click", saveRecord);
+updateBtn.addEventListener("click", updateRecord);
+resetBtn.addEventListener("click", resetForm);
+
+window.addEventListener("load", resetForm);
+
+</script>
+
+</body>
+</html>
