@@ -4,6 +4,10 @@ Micro project for the "Introduction to JsonPowerDB - V2.0" course.
 
 A simple web form to add and update student records, built using JsonPowerDB (JPDB) as the backend database.
 
+## ScreenShots
+<img width="693" height="772" alt="image" src="https://github.com/user-attachments/assets/6a85b46a-a977-4828-af1f-eec070223c71" />
+<img width="1599" height="708" alt="image" src="https://github.com/user-attachments/assets/00e01696-9a05-49d7-9c7d-e4817b3de17f" />
+
 ## What it does
 
 - Stores student records in the `STUDENT-TABLE` relation of the `SCHOOL-DB` database.
